@@ -46,6 +46,7 @@ nosetests.xml
 
 # Logs
 *.log
+logs/
 
 # Secrets and local database files
 .env
@@ -61,3 +62,6 @@ postgres_data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Power BI files
+powerbi/

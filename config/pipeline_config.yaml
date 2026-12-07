@@ -1,0 +1,120 @@
+bronze:
+  products:
+    file: products.csv
+    load: append
+    columns:
+      - product_id
+      - product_name
+      - category
+      - subcategory
+      - launch_date
+      - status
+      - num_ingredients
+      - primary_ingredient
+      - region_developed
+
+  sales_transactions:
+    file: sales_transactions.csv
+    load: append
+    columns:
+      - transaction_id
+      - product_id
+      - customer_id
+      - transaction_date
+      - quantity_kg
+      - unit_price_usd
+      - total_amount_usd
+      - region
+      - sales_channel
+
+  customer_feedback:
+    file: customer_feedback.csv
+    load: append
+    columns:
+      - feedback_id
+      - product_id
+      - customer_id
+      - feedback_date
+      - quality_rating
+      - performance_rating
+      - value_rating
+      - overall_satisfaction
+      - would_reorder
+      - comments
+
+  ingredient_costs:
+    file: ingredient_costs.csv
+    load: append
+    columns:
+      - ingredient_id
+      - ingredient_name
+      - cost_per_kg_usd
+      - supplier
+      - last_updated
+      - category
+
+silver:
+  products:
+    load: full
+    primary_key: [product_id]
+    columns:
+      product_id: string
+      product_name: string
+      category: string
+      subcategory: string
+      launch_date: date
+      status: string
+      num_ingredients: integer
+      primary_ingredient: string
+      region_developed: string
+
+  sales_transactions:
+    load: full
+    primary_key: [transaction_id]
+    columns:
+      transaction_id: string
+      product_id: string
+      customer_id: string
+      transaction_date: date
+      quantity_kg: decimal
+      unit_price_usd: decimal
+      total_amount_usd: decimal
+      region: string
+      sales_channel: string
+
+  customer_feedback:
+    load: full
+    primary_key: [feedback_id]
+    columns:
+      feedback_id: string
+      product_id: string
+      customer_id: string
+      feedback_date: date
+      quality_rating: decimal
+      performance_rating: decimal
+      value_rating: decimal
+      overall_satisfaction: decimal
+      would_reorder: string
+      comments: string
+
+  ingredient_costs:
+    load: full
+    primary_key: [ingredient_id]
+    columns:
+      ingredient_id: string
+      ingredient_name: string
+      cost_per_kg_usd: decimal
+      supplier: string
+      last_updated: date
+      category: string
+
+gold:
+  dim_product:
+    load: full
+    primary_key: [product_id]
+  fact_sales:
+    load: full
+    primary_key: [transaction_id]
+  fact_feedback:
+    load: full
+    primary_key: [feedback_id]

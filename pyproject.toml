@@ -5,6 +5,23 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "adbc-driver-postgresql>=1.13.0",
+    "matplotlib>=3.11.2",
+    "polars>=2.2.0",
     "psycopg[binary]>=3.3.9",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
 ]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["test"]
