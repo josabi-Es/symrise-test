@@ -197,6 +197,18 @@ SELECT * FROM infra.view_last_run;
 
 ![Last run in pgAdmin](output/images/db_last_run.png)
 
+## When the data changes
+
+| Change | What happens | Tested |
+|---|---|---|
+| Same file again | Skipped (same hash) | Yes |
+| New or changed rows | New load. Silver and gold use the last one | Yes |
+| New column | Loaded in bronze, ignored until added to the YAML (warning) | Yes |
+| Missing or renamed column, bad encoding, empty file | That table fails, the others still load (error) | Yes |
+| Bad number or date | Becomes null in silver (warning) | Yes |
+| Repeated key or unknown product | First row kept, or product as `UNKNOWN` (warning) | Yes |
+| Row with too few fields | Loads with nulls, no warning (known gap) | No |
+
 ## Tests
 
 - `uv run pytest`: 29 tests, no database needed. They check each layer, a small run from CSV to gold, and broken CSV files (bad encoding, missing column, empty file).
