@@ -1,0 +1,147 @@
+import logging
+
+import polars as pl
+
+from src.utils.config import read_config
+from src.utils.error_log import track
+from src.utils.postgresql import PostgresClient
+
+logger = logging.getLogger(__name__)
+
+NULL_TEXTS = ["", "NULL"]
+# Max examples in warnings
+SAMPLE = 10
+DATE_FORMATS = ["%Y-%m-%d", "%m/%d/%Y"]
+# Keep letters, digits, basic signs
+ODD_CHARS = r"[^A-Z0-9 .,:;/_\-!?&'()%+]"
+
+
+def read_latest_bronze(client: PostgresClient, table: str) -> pl.DataFrame:
+    # Only the last load
+    query = (
+        f"SELECT * FROM bronze.{table} "
+        f"WHERE extracted_at = (SELECT max(extracted_at) FROM bronze.{table})"
+    )
+    df = pl.read_database_uri(query, client.uri, engine="adbc")
+    return df.drop("extracted_at")
+
+
+def clean_text(df: pl.DataFrame) -> pl.DataFrame:
+    text = (
+        pl.all()
+        # Remove accents
+        .str.normalize("NFKD")
+        .str.replace_all(r"\p{M}", "")
+        .str.to_uppercase()
+        # Remove odd characters
+        .str.replace_all(ODD_CHARS, "")
+        # Single spaces, trimmed
+        .str.replace_all(r"\s+", " ")
+        .str.strip_chars()
+    )
+    df = df.with_columns(text)
+    # Empty and NULL to null
+    return df.with_columns(pl.all().replace(NULL_TEXTS, None))
+
+
+def report_merged_values(table: str, raw: pl.DataFrame, clean: pl.DataFrame) -> None:
+    # Different spellings, same value
+    for c in raw.columns:
+        pairs = pl.DataFrame({"raw": raw[c], "clean": clean[c]}).drop_nulls().unique()
+        merged = pairs.filter(pl.col("clean").is_duplicated())
+        if merged.height:
+            logger.warning(
+                "silver.%s.%s: spellings merged %s",
+                table,
+                c,
+                sorted(merged["raw"].to_list()),
+                extra={"rows": merged.height},
+            )
+
+
+def to_type(column: str, kind: str) -> pl.Expr:
+    col = pl.col(column)
+    if kind == "integer":
+        return col.cast(pl.Int64, strict=False)
+    if kind == "decimal":
+        return col.cast(pl.Float64, strict=False)
+    if kind == "date":
+        # First format that works
+        return pl.coalesce(col.str.to_date(f, strict=False) for f in DATE_FORMATS)
+    return col
+
+
+def cast_types(df: pl.DataFrame, columns: dict) -> pl.DataFrame:
+    # Only columns in YAML
+    df = df.select(list(columns))
+    return df.with_columns(to_type(c, kind).alias(c) for c, kind in columns.items())
+
+
+def report_bad_values(table: str, before: pl.DataFrame, after: pl.DataFrame) -> None:
+    # Text that could not cast
+    for c in after.columns:
+        bad = before.filter(pl.col(c).is_not_null() & after[c].is_null())
+        if bad.height:
+            values = bad[c].unique().sort().head(SAMPLE).to_list()
+            logger.warning(
+                "silver.%s.%s: %s bad values set to null, examples %s",
+                table,
+                c,
+                bad.height,
+                values,
+                extra={"rows": bad.height},
+            )
+
+
+def drop_repeated_keys(table: str, df: pl.DataFrame, key: list[str]) -> pl.DataFrame:
+    # Keep first, warn others
+    repeated = df.filter(pl.struct(key).is_duplicated()).select(key).unique()
+    unique = df.sort(key).unique(subset=key, keep="first", maintain_order=True)
+    if repeated.height:
+        dropped = df.height - unique.height
+        logger.warning(
+            "silver.%s: %s rows dropped, %s repeated %s, examples %s",
+            table,
+            dropped,
+            repeated.height,
+            key,
+            repeated.sort(key).head(SAMPLE).rows(),
+            extra={"rows": dropped},
+        )
+    return unique
+
+
+def load_silver_table(client: PostgresClient, table: str, source: dict) -> int:
+    # Only full refresh yet
+    if source["load"] != "full":
+        raise ValueError(f"silver.{table}: only load 'full' is supported")
+    # 1. Read last bronze load
+    raw = read_latest_bronze(client, table)
+    # 2. Same format, real nulls
+    clean = clean_text(raw)
+    report_merged_values(table, raw, clean)
+    # 3. Types from YAML
+    typed = cast_types(clean, source["columns"])
+    # 4. Warn on bad values
+    report_bad_values(table, clean, typed)
+    # 5. One row per key
+    unique = drop_repeated_keys(table, typed, source["primary_key"])
+    # 6. Save with primary key
+    client.save_table(unique, "silver", table, source["primary_key"])
+    logger.info("silver.%s: %s rows saved", table, unique.height)
+    return unique.height
+
+
+def run_silver() -> None:
+    client = PostgresClient()
+    config = read_config()
+
+    for table, source in config["silver"].items():
+        # Logs ok or error
+        with track("silver", table, keep_going=True) as step:
+            step["rows"] = load_silver_table(client, table, source)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    run_silver()
