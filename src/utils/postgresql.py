@@ -13,12 +13,13 @@ INFRA_SQL = Path(__file__).parents[2] / "sql" / "infra.sql"
 
 class PostgresClient:
     def __init__(self):
+        # Read settings from env
         self.user = os.environ["POSTGRES_USER"]
         self.password = os.environ["POSTGRES_PASSWORD"]
         self.database = os.environ["POSTGRES_DB"]
         self.port = os.environ["POSTGRES_PORT"]
 
-    @property
+    @property  # Read as attribute
     def uri(self) -> str:
         # Connection string for ADBC
         password = quote_plus(self.password)
@@ -27,16 +28,18 @@ class PostgresClient:
         )
 
     def connect(self):
+        # Open a new connection
         return psycopg.connect(
             host="localhost",
             port=self.port,
             user=self.user,
             password=self.password,
             dbname=self.database,
+            connect_timeout=5,  # Fail fast
         )
 
     def run_file(self, path: Path) -> None:
-        # Run every statement in file
+        # Run SQL file content
         sql = path.read_text(encoding="utf-8")
         with self.connect() as conn:
             conn.execute(sql)
@@ -46,15 +49,17 @@ class PostgresClient:
         self.run_file(INFRA_SQL)
 
     def execute(self, query: str, params: tuple | None = None) -> None:
+        # Run query, no result
         with self.connect() as conn:
             conn.execute(query, params)
 
     def fetch_one(self, query: str, params: tuple | None = None):
+        # Return first row
         with self.connect() as conn:
             return conn.execute(query, params).fetchone()
 
     def get_columns(self, schema: str, table: str) -> list[str]:
-        # Existing columns, empty if missing
+        # Columns, empty if missing
         with self.connect() as conn:
             rows = conn.execute(
                 "SELECT column_name FROM information_schema.columns "
