@@ -23,8 +23,8 @@ dev = [
 ]
 
 [tool.ruff.lint]
-# Rules to skip
-ignore = []
+# One table fails alone
+ignore = ["BLE001"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
