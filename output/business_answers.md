@@ -1,12 +1,19 @@
 # Business Answers
 
-All numbers come from the `gold` schema. Text values are in uppercase, as in silver and gold. The queries are in `sql/queries.sql` and `notebook/kpis.ipynb`. The images are the Power BI report (`powerbi/`).
+All numbers come from the `gold` schema. Text values are in uppercase, as in silver and gold. The queries are in [`sql/queries.sql`](../sql/queries.sql) and [`notebook/kpis.ipynb`](../notebook/kpis.ipynb). The images are made by [`notebook/kpis.ipynb`](../notebook/kpis.ipynb). Under each chart you see what is left out.
 
 ## Question 1. What are the top 5 product categories by revenue?
+
+**Columns used:** `category` and `subcategory` (products), `total_amount_usd` (sales).
 
 ![Question 1](images/q1_revenue_by_category.png)
 
 There are only 2 categories, so a top 5 is not possible.
+
+How it is calculated:
+
+- Revenue = sum of `total_amount_usd`.
+- Sales = number of sales.
 
 | Category | Revenue (USD) | Sales |
 |---|---|---|
@@ -28,9 +35,16 @@ Top 5 subcategories, as extra detail:
 
 ## Question 2. Which region has the highest average customer satisfaction?
 
+**Columns used:** `region_developed` (products), `overall_satisfaction` (feedback).
+
 ![Question 2](images/q2_satisfaction_by_region.png)
 
 Only ratings from 1 to 5 are used.
+
+How it is calculated:
+
+- Average satisfaction = sum of `overall_satisfaction` / number of ratings.
+- Feedback = number of ratings.
 
 | Region | Average satisfaction | Feedback |
 |---|---|---|
@@ -44,7 +58,15 @@ Only ratings from 1 to 5 are used.
 
 ## Question 3. What is the relationship between number of ingredients and satisfaction?
 
+**Columns used:** `num_ingredients` (products), `overall_satisfaction` (feedback).
+
 ![Question 3](images/q3_ingredients_vs_satisfaction.png)
+
+How it is calculated:
+
+- Ingredients = a group made from `num_ingredients`.
+- Average satisfaction and Feedback = same as question 2, per group.
+- Correlation = from -1 to 1. Near 0 means almost no link.
 
 | Ingredients | Average satisfaction | Feedback |
 |---|---|---|
@@ -58,15 +80,25 @@ Correlation: **-0.29** (52 feedback). Products `P024` (no value) and `P033` (`-5
 
 ## Question 4. Which products have falling sales? (last 2 quarters)
 
+**Columns used:** `product_id`, `transaction_date` and `total_amount_usd` (sales).
+
 ![Question 4](images/q4_sales_trend.png)
 
-| Quarter | Sales | Products | Revenue (USD) | Last sale |
-|---|---|---|---|---|
-| 2024 Q1 | 34 | 20 | 178,446 | 30 March |
-| 2024 Q2 | 35 | 34 | 189,823 | 30 June |
-| 2024 Q3 | 19 | 13 | 107,918 | **20 August** |
+| Quarter | Sales | Products | Revenue (USD) | Last sale | Per day (USD) |
+|---|---|---|---|---|---|
+| 2024 Q1 | 34 | 20 | 178,446 | 30 March | 1,961 |
+| 2024 Q2 | 35 | 34 | 189,823 | 30 June | 2,086 |
+| 2024 Q3 | 20 | 14 | 111,218 | **20 August** | 2,181 |
 
 The last quarter is not complete: the data ends on 20 August 2024. So we compare **revenue per day**, not total revenue.
+
+How it is calculated:
+
+- Quarter = taken from the sale date.
+- Sales = number of sales. Products = number of different products.
+- Revenue = sum of `total_amount_usd`. Last sale = newest sale date.
+- Per day = revenue / days with data: 91 in Q1 and Q2, 51 in Q3.
+- Falling = less revenue per day in Q3 than in Q2.
 
 | Result | Products |
 |---|---|
@@ -78,9 +110,15 @@ The last quarter is not complete: the data ends on 20 August 2024. So we compare
 
 ## Question 5. What is the profit margin for each category?
 
+**Columns used:** `category` and `primary_ingredient` (products), `quantity_kg` and `total_amount_usd` (sales), `cost_per_kg_usd` (ingredient costs).
+
 ![Question 5](images/q5_margin_by_category.png)
 
-Margin = (revenue minus ingredient cost) / revenue. Cost = kg sold x cost per kg of the primary ingredient.
+How it is calculated:
+
+- Revenue = sum of `total_amount_usd`, only for sales with a known cost.
+- Cost = sum of (kg sold x cost per kg of the primary ingredient).
+- Margin = (revenue - cost) / revenue. FLAVOR: (282,990 - 92,581) / 282,990 = 67.3 %.
 
 | Category | Revenue (USD) | Cost (USD) | Margin |
 |---|---|---|---|
@@ -89,4 +127,4 @@ Margin = (revenue minus ingredient cost) / revenue. Cost = kg sold x cost per kg
 
 **Answer:** Flavor has the best margin, 67.3 %. Fragrance sells less and its ingredients cost more.
 
-The real margin is lower: only the cost of the primary ingredient is known, not the full recipe. Sale `P999` has no cost, so it is not used here.
+The margin is an estimate: only the cost of the primary ingredient is known, not the full recipe. Sale `T059` (product `P999`) has no cost, so it is not used here. Sale `T024` has a cost but no total amount: without it, FLAVOR would be 68.1 %.
