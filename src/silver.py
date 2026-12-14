@@ -59,14 +59,22 @@ def report_merged_values(table: str, raw: pl.DataFrame, clean: pl.DataFrame) -> 
 def cast_column(column: str, kind: str) -> pl.Expr:
     """Convert one column to its YAML type."""
     col = pl.col(column)
+    if kind == "string":
+        return col
     if kind == "integer":
         return col.cast(pl.Int64, strict=False)
     if kind == "decimal":
         return col.cast(pl.Float64, strict=False)
     if kind == "date":
-        # First format that works
-        return pl.coalesce(col.str.to_date(f, strict=False) for f in DATE_FORMATS)
-    return col
+        known = [col.str.to_date(f, strict=False) for f in DATE_FORMATS]
+        day_first = col.str.to_date("%d-%m-%Y", strict=False)
+        month_first = col.str.to_date("%m-%d-%Y", strict=False)
+        # Only one reading works
+        one_reading = pl.when(day_first.is_null() | month_first.is_null()).then(
+            pl.coalesce(day_first, month_first)
+        )
+        return pl.coalesce(*known, one_reading)
+    raise ValueError(f"Unknown type in YAML: {kind}")
 
 
 def cast_types(df: pl.DataFrame, columns: dict) -> pl.DataFrame:
@@ -97,6 +105,18 @@ def drop_repeated_keys(table: str, df: pl.DataFrame, key: list[str]) -> pl.DataF
     return unique
 
 
+def report_out_of_range(
+    table: str, df: pl.DataFrame, ranges: dict, key: list[str]
+) -> None:
+    """Warn about unusual values. They are kept."""
+    for column, (low, high) in ranges.items():
+        unusual = df.filter((pl.col(column) < low) | (pl.col(column) > high))
+        if unusual.height:
+            examples = unusual.select(*key, column).head(SAMPLE).rows()
+            message = f"{column}: values outside {low} to {high}, check {examples}"
+            save_warning("silver", table, message)
+
+
 def load_silver_table(client: PostgresClient, table: str, source: dict) -> int:
     """Clean one bronze table and save it in silver."""
     # Only full refresh yet
@@ -113,7 +133,10 @@ def load_silver_table(client: PostgresClient, table: str, source: dict) -> int:
     report_bad_values(table, clean, typed)
     # 5. One row per key
     unique = drop_repeated_keys(table, typed, source["primary_key"])
-    # 6. Save with primary key
+    # 6. Warn on unusual values
+    ranges = source.get("ranges", {})
+    report_out_of_range(table, unique, ranges, source["primary_key"])
+    # 7. Save with primary key
     client.save_table(unique, "silver", table, source["primary_key"])
     logger.info("silver.%s: %s rows saved", table, unique.height)
     return unique.height

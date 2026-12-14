@@ -1,8 +1,8 @@
-bronze:
+bronze:  # new CSV here
   products:
     file: products.csv
-    load: append
-    columns:
+    load: append  # [append] later: [full]
+    columns:  # expected in CSV
       - product_id
       - product_name
       - category
@@ -53,12 +53,12 @@ bronze:
       - last_updated
       - category
 
-silver:
+silver:  
   products:
-    load: full
-    primary_key: [product_id]
-    columns:
-      product_id: string
+    load: full  # [full] --> [append, upsert, incremental]
+    primary_key: [product_id]  # one or more
+    columns:  # only these kept
+      product_id: string  # string, integer, decimal, date
       product_name: string
       category: string
       subcategory: string
@@ -67,6 +67,8 @@ silver:
       num_ingredients: integer
       primary_ingredient: string
       region_developed: string
+    ranges:  # warn if outside
+      num_ingredients: [1, 100]
 
   sales_transactions:
     load: full
@@ -96,6 +98,11 @@ silver:
       overall_satisfaction: decimal
       would_reorder: string
       comments: string
+    ranges:
+      quality_rating: [1, 5]
+      performance_rating: [1, 5]
+      value_rating: [1, 5]
+      overall_satisfaction: [1, 5]
 
   ingredient_costs:
     load: full
@@ -108,9 +115,9 @@ silver:
       last_updated: date
       category: string
 
-gold:
+gold:  # also needs code
   dim_product:
-    load: full
+    load: full  # [full]
     primary_key: [product_id]
   fact_sales:
     load: full
