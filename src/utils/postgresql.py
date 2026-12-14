@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parents[2] / ".env")
 
-INFRA_SQL = Path(__file__).parents[2] / "sql" / "infra.sql"
+INFRA_SQL = Path(__file__).parents[2] / "sql" / "infra_build.sql"
 
 
 class PostgresClient:
