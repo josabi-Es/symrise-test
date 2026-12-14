@@ -18,10 +18,12 @@ VOLUME_RATIO = 2
 
 
 def get_file_hash(path: Path) -> str:
+    """Return SHA256 hash of file contents."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def read_csv_as_text(path: Path) -> pl.DataFrame:
+    """Read CSV file as text, no schema inference, no empty strings to null."""
     return pl.read_csv(path, infer_schema=False, empty_string_is_null=False)
 
 

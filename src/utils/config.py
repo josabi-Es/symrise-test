@@ -9,4 +9,4 @@ DATA_DIR = ROOT / "data"
 
 def read_config() -> dict:
     with CONFIG_PATH.open(encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        return yaml.safe_load(f)  # Plain data, no code
