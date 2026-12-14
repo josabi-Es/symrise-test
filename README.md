@@ -110,7 +110,7 @@ You see one line per table, for example `INFO silver.products: 40 rows saved`. W
 |---|---|
 | Rebuild silver and gold when no CSV is new | `uv run python -m src.main --force` |
 | Run one layer only | `uv run python -m src.bronze` (or `src.silver`, `src.gold`) |
-| Run the tests (no database needed) | `uv run pytest` |
+| Check the database connection (database must be up) | `uv run pytest` |
 | Check the code style | `uv run ruff check .` |
 | Stop the database | `docker compose down` |
 
@@ -199,19 +199,19 @@ SELECT * FROM infra.view_last_run;
 
 ## When the data changes
 
-| Change | What happens | Tested |
-|---|---|---|
-| Same file again | Skipped (same hash) | Yes |
-| New or changed rows | New load. Silver and gold use the last one | Yes |
-| New column | Loaded in bronze, ignored until added to the YAML (warning) | Yes |
-| Missing or renamed column, bad encoding, empty file | That table fails, the others still load (error) | Yes |
-| Bad number or date | Becomes null in silver (warning) | Yes |
-| Repeated key or unknown product | First row kept, or product as `UNKNOWN` (warning) | Yes |
-| Row with too few fields | Loads with nulls, no warning (known gap) | No |
+| Change | What happens |
+|---|---|
+| Same file again | Skipped (same hash) |
+| New or changed rows | New load. Silver and gold use the last one |
+| New column | Loaded in bronze, ignored until added to the YAML (warning) |
+| Missing or renamed column, bad encoding, empty file | That table fails, the others still load (error) |
+| Bad number or date | Becomes null in silver (warning) |
+| Repeated key or unknown product | First row kept, or product as `UNKNOWN` (warning) |
+| Row with too few fields | Loads with nulls, no warning (known gap) |
 
 ## Tests
 
-- `uv run pytest`: 29 tests, no database needed. They check each layer, a small run from CSV to gold, and broken CSV files (bad encoding, missing column, empty file).
+- `uv run pytest`: 1 test. It checks that the database is up.
 - Forced failures with copies of the CSV files: each error was saved in `infra.error_log` and the other tables still loaded.
 - Scale test: sales multiplied up to 900,000 rows.
 

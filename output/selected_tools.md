@@ -14,7 +14,7 @@ This file explains which tools the project uses, why, and why the gold layer is 
 | Plain SQL | psycopg | For SQL that is not a DataFrame: create schemas, add columns, write to `infra`. |
 | Config | YAML (`config/pipeline_config.yaml`) | Tables, columns, types, keys and load mode per layer. A new column or table is a YAML change, not a code change. |
 | Pipeline log | `infra.ingestion_log`, `infra.run_log` and `infra.error_log` | Every step is saved in the database, also when it works: status, rows and time. Errors and warnings are saved with where, when and why. When the pipeline runs on a schedule, nobody watches the terminal. |
-| Tests | pytest | 44 tests. They use a fake client, so they run without a database. |
+| Tests | pytest | 1 connection test. It needs the database running. |
 | Lint and format | Ruff | One fast tool for both. |
 | Dashboards | Power BI | It reads the gold star schema directly. |
 
