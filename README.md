@@ -287,23 +287,18 @@ The other charts and the full answers are in [`output/business_answers.md`](outp
 
 | Change | What happens |
 |---|---|
-| Same file again | Skipped (same hash) |
-| New or changed rows | New load. Silver and gold use the last one |
-| New column | Loaded in bronze, ignored until added to the YAML (warning) |
-| Missing or renamed column, bad encoding, empty file | That table fails, the others still load (error) |
-| Bad number or date | Becomes null in silver (warning) |
-| Repeated key or unknown product | First row kept, or product as `UNKNOWN` (warning) |
-| Row with too few fields | Loads with nulls, no warning (known gap) |
-| Value out of range (YAML `ranges`) | Kept, with a warning |
-| Unknown type in the YAML | That table fails (error) |
-| Only the YAML changes | Run with `--force` |
+| Same file again | Skipped |
+| New or changed rows | The whole file is loaded again |
+| Missing or renamed column | That table fails, the others still load |
+| Bad or unusual value | Warning in `infra.error_log` |
 
 ## Assumptions
 
-- Each CSV is a full file, with old and new rows. A file with only new rows would remove the old rows from silver and gold.
-- The cost of a product is the cost of its primary ingredient. We only have that one, but a product can have more ingredients.
-- Dates are `YYYY-MM-DD` or `M/D/YYYY`. `DD-MM-YYYY` and `MM-DD-YYYY` are read only when one of them is possible.
-- When a key repeats, the first row is kept.
+What we assume today. If the client says something different, we change it.
+
+1. Each CSV has all the rows, old and new.
+2. The cost of a product is the cost of its main ingredient.
+3. If an id appears twice, we keep the first row.
 
 ## Questions for the client
 
@@ -313,11 +308,3 @@ The other charts and the full answers are in [`output/business_answers.md`](outp
 4. Can you share the full recipe of each product? We need it for the real margin.
 
 Questions about single rows (`P999`, `T024`, `T011`...) are in [`output/data_quality_report.md`](output/data_quality_report.md).
-
-## Known limitations
-
-- The margin is an estimate: only the primary ingredient cost is known.
-- Sale `T024` has a cost but no total amount, so the FLAVOR margin is 67.3 % (68.1 % without it).
-- Only full refresh in silver and gold. Delta files would need an incremental load.
-- Values out of range (YAML `ranges`) only create a warning. They are not changed.
-- Sales data ends on 20 August 2024, so Q3 is not complete.
