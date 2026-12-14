@@ -7,7 +7,7 @@ from pathlib import Path
 import polars as pl
 
 from src.utils.config import DATA_DIR, read_config
-from src.utils.error_log import track
+from src.utils.error_log import save_error, save_run, save_warning
 from src.utils.postgresql import PostgresClient
 
 logger = logging.getLogger(__name__)
@@ -18,21 +18,23 @@ VOLUME_RATIO = 2
 
 
 def get_file_hash(path: Path) -> str:
+    """Return a fingerprint of the file."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def read_csv_as_text(path: Path) -> pl.DataFrame:
+    """Read the CSV with every column as text."""
     return pl.read_csv(path, infer_schema=False, empty_string_is_null=False)
 
 
 def find_unregistered_files(data_dir: Path, config: dict) -> list[str]:
-    # CSV files not in YAML
+    """Return CSV files that are not in the YAML."""
     known = {source["file"] for source in config["bronze"].values()}
     return sorted(p.name for p in data_dir.glob("*.csv") if p.name not in known)
 
 
 def check_columns(table: str, df: pl.DataFrame, expected: list[str]) -> None:
-    # Only simple column names
+    """Stop on bad or missing columns, warn on new ones."""
     bad = [c for c in df.columns if not SAFE_NAME.match(c)]
     if bad:
         raise ValueError(f"Invalid column names: {bad}")
@@ -43,17 +45,12 @@ def check_columns(table: str, df: pl.DataFrame, expected: list[str]) -> None:
     # Warn on new columns
     extra = set(df.columns) - set(expected)
     if extra:
-        logger.warning(
-            "bronze.%s: new columns %s saved in bronze only, "
-            "add them to the YAML to use them in silver",
-            table,
-            sorted(extra),
-            extra={"rows": df.height},
-        )
+        message = f"new columns {sorted(extra)}, add them to the YAML"
+        save_warning("bronze", table, message)
 
 
 def check_volume(client: PostgresClient, table: str, rows: int) -> None:
-    # Compare with last load
+    """Warn if the row count jumps."""
     last = client.fetch_one(
         "SELECT rows_loaded FROM infra.ingestion_log WHERE table_name = %s "
         "ORDER BY extracted_at DESC LIMIT 1",
@@ -62,16 +59,12 @@ def check_volume(client: PostgresClient, table: str, rows: int) -> None:
     if last is None or last[0] == 0:
         return
     if rows >= last[0] * VOLUME_RATIO or rows <= last[0] / VOLUME_RATIO:
-        logger.warning(
-            "bronze.%s: rows changed from %s to %s in one load",
-            table,
-            last[0],
-            rows,
-            extra={"rows": rows - last[0]},
-        )
+        message = f"rows changed from {last[0]} to {rows} in one load"
+        save_warning("bronze", table, message)
 
 
 def already_loaded(client: PostgresClient, table: str, file_hash: str) -> bool:
+    """Tell if this file was loaded before."""
     row = client.fetch_one(
         "SELECT 1 FROM infra.ingestion_log WHERE table_name = %s AND file_hash = %s",
         (table, file_hash),
@@ -80,6 +73,7 @@ def already_loaded(client: PostgresClient, table: str, file_hash: str) -> bool:
 
 
 def create_bronze_table(client: PostgresClient, table: str, columns: list[str]) -> None:
+    """Create the table with all columns as text."""
     column_list = ", ".join(f"{c} text" for c in columns)
     client.execute(
         f"CREATE TABLE IF NOT EXISTS bronze.{table} ({column_list}, extracted_at timestamptz)"
@@ -92,7 +86,7 @@ def create_bronze_table(client: PostgresClient, table: str, columns: list[str]) 
 
 
 def add_new_columns(client: PostgresClient, table: str, columns: list[str]) -> None:
-    # Never drop, only add
+    """Add columns that the table does not have yet."""
     existing = client.get_columns("bronze", table)
     for column in columns:
         if column not in existing:
@@ -100,6 +94,7 @@ def add_new_columns(client: PostgresClient, table: str, columns: list[str]) -> N
 
 
 def save_bronze(client: PostgresClient, table: str, df: pl.DataFrame) -> datetime:
+    """Append the rows and return the load time."""
     extracted_at = datetime.now(UTC)
     df.with_columns(pl.lit(extracted_at).alias("extracted_at")).write_database(
         f"bronze.{table}",
@@ -118,6 +113,7 @@ def save_load_record(
     rows: int,
     extracted_at: datetime,
 ) -> None:
+    """Remember which file was loaded."""
     client.execute(
         "INSERT INTO infra.ingestion_log "
         "(table_name, source_file, file_hash, rows_loaded, extracted_at) "
@@ -127,6 +123,7 @@ def save_load_record(
 
 
 def load_bronze_table(client: PostgresClient, table: str, source: dict) -> int | None:
+    """Load one CSV into bronze. Return rows, or None if skipped."""
     if source["load"] != "append":
         raise ValueError(f"bronze.{table}: only load 'append' is supported")
     path = DATA_DIR / source["file"]
@@ -153,30 +150,35 @@ def load_bronze_table(client: PostgresClient, table: str, source: dict) -> int |
 
 
 def run_bronze() -> int:
+    """Load every CSV. Return how many were new."""
+    # 1. Schemas and YAML
     client = PostgresClient()
     client.init_schemas()
     config = read_config()
 
-    # New CSV files not loaded
-    with track("bronze", "data_folder", keep_going=True):
-        extra_files = find_unregistered_files(DATA_DIR, config)
-        if extra_files:
-            logger.warning(
-                "CSV files in data folder not in YAML, not loaded: %s",
-                extra_files,
-                extra={"rows": len(extra_files)},
-            )
+    # 2. CSV not in YAML
+    extra_files = find_unregistered_files(DATA_DIR, config)
+    if extra_files:
+        message = f"CSV files not in YAML, not loaded: {extra_files}"
+        save_warning("bronze", "data_folder", message)
 
+    # 3. Load each CSV
     loaded = 0
     for table, source in config["bronze"].items():
-        # Logs ok or error
-        with track("bronze", table, source.get("file"), keep_going=True) as step:
+        started_at = datetime.now(UTC)
+        file = source.get("file")
+        try:
             rows = load_bronze_table(client, table, source)
             if rows is None:
-                step.update(status="skipped", message="same file already loaded")
+                message = "same file already loaded"
+                save_run("bronze", table, "skipped", started_at, file, message=message)
             else:
-                step["rows"] = rows
+                save_run("bronze", table, "ok", started_at, file, rows)
                 loaded += 1
+        except Exception as error:
+            # Other tables continue
+            save_error("bronze", table, error)
+            save_run("bronze", table, "failed", started_at, file, message=str(error))
     return loaded
 
 

@@ -1,0 +1,5 @@
+/* Deletes everything, logs included */
+DROP SCHEMA IF EXISTS bronze CASCADE;
+DROP SCHEMA IF EXISTS silver CASCADE;
+DROP SCHEMA IF EXISTS gold CASCADE;
+DROP SCHEMA IF EXISTS infra CASCADE;
